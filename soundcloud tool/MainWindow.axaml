@@ -3,16 +3,17 @@
         xmlns:vm="using:soundcloud_tool.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="850" d:DesignHeight="650"
+        mc:Ignorable="d" d:DesignWidth="850" d:DesignHeight="680"
         Width="850" Height="680"
+        MinWidth="680" MinHeight="560"
         WindowStartupLocation="CenterScreen"
         x:Class="soundcloud_tool.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="SoundCloud Batch Suite - 3-in-1 Downloader"
+        Icon="/Assets/icon.ico"
         Background="#18181B">
 
     <Window.Styles>
-        <!-- Custom Button Accent Styles -->
         <Style Selector="Button.primary">
             <Setter Property="Background" Value="#FF5500" />
             <Setter Property="Foreground" Value="White" />
@@ -32,21 +33,32 @@
         <Style Selector="Button.secondary:pointerover">
             <Setter Property="Background" Value="#3F3F46" />
         </Style>
+        <Style Selector="Button.danger">
+            <Setter Property="Background" Value="#991B1B" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="16,10" />
+        </Style>
+        <Style Selector="Button.danger:pointerover">
+            <Setter Property="Background" Value="#B91C1C" />
+        </Style>
     </Window.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="24">
         <!-- HEADER -->
         <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,20">
-            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <Border Background="#FF5500" CornerRadius="8" Padding="10,6">
-                    <TextBlock Text="☁ SoundCloud" Foreground="White" FontWeight="Bold" FontSize="16"/>
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <Image Source="/Assets/icon.png" Width="38" Height="38" VerticalAlignment="Center" />
+                <Border Background="#FF5500" CornerRadius="8" Padding="10,6" VerticalAlignment="Center">
+                    <TextBlock Text="SoundCloud" Foreground="White" FontWeight="Bold" FontSize="15"/>
                 </Border>
                 <TextBlock Text="Batch Suite (3-in-1 Downloader)" Foreground="White" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
             <TextBlock Text="트랙/플레이리스트 링크 입력 한 번으로 음원(MP3), 아트워크(JPG), 메타데이터(TXT)를 일괄 저장합니다." Foreground="#A1A1AA" FontSize="13"/>
         </StackPanel>
 
-        <!-- MAIN CONTENT CONTENT AREA -->
+        <!-- MAIN CONTENT AREA -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="20">
                 <!-- URL INPUT CARD -->
@@ -56,7 +68,11 @@
                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <TextBox Grid.Column="0" Text="{Binding TrackUrl}" PlaceholderText="https://soundcloud.com/artist/track-name"
                                      Height="42" VerticalContentAlignment="Center" Background="#18181B" Foreground="White"
-                                     BorderBrush="#52525B" CornerRadius="6" FontSize="14"/>
+                                     BorderBrush="#52525B" CornerRadius="6" FontSize="14">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding FetchInfoCommand}" />
+                                </TextBox.KeyBindings>
+                            </TextBox>
                             <Button Grid.Column="1" Classes="secondary" Content="🔍 분석하기"
                                     Command="{Binding FetchInfoCommand}" IsEnabled="{Binding !IsDownloading}" Height="42"/>
                         </Grid>
@@ -67,17 +83,15 @@
                 <Border Background="#27272A" CornerRadius="12" Padding="20" BorderBrush="#3F3F46" BorderThickness="1"
                         IsVisible="{Binding IsInfoLoaded}">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
-                        <!-- Artwork -->
                         <Border Grid.Column="0" CornerRadius="8" ClipToBounds="True" Width="135" Height="135" Background="#18181B">
                             <Image Source="{Binding ArtworkImage}" Stretch="UniformToFill"/>
                         </Border>
 
-                        <!-- Metadata Detail -->
                         <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
                             <TextBlock Text="{Binding TrackInfo.Title}" Foreground="White" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" MaxLines="2"/>
                             <StackPanel Orientation="Horizontal" Spacing="16">
                                 <TextBlock Text="{Binding TrackInfo.Artist, StringFormat='👤 {0}'}" Foreground="#A1A1AA" FontSize="13"/>
-                                <TextBlock Text="{Binding TrackInfo.Duration, StringFormat='⏱ {0}'}" Foreground="#A1A1AA" FontSize="13" IsVisible="{Binding !TrackInfo.IsPlaylist}"/>
+                                <TextBlock Text="{Binding TrackInfo.DurationFormatted, StringFormat='⏱ {0}'}" Foreground="#A1A1AA" FontSize="13" IsVisible="{Binding !TrackInfo.IsPlaylist}"/>
                                 <TextBlock Text="{Binding TrackInfo.TrackCount, StringFormat='🎵 {0}곡'}" Foreground="#A1A1AA" FontSize="13" IsVisible="{Binding TrackInfo.IsPlaylist}"/>
                             </StackPanel>
 
@@ -92,7 +106,6 @@
                 <!-- SETTINGS & DOWNLOAD CARD -->
                 <Border Background="#27272A" CornerRadius="12" Padding="20" BorderBrush="#3F3F46" BorderThickness="1">
                     <StackPanel Spacing="16">
-                        <!-- Save Folder Selection -->
                         <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
                             <TextBlock Grid.Row="0" Text="저장 경로 폴더" Foreground="#E4E4E7" FontWeight="Medium" FontSize="14"/>
                             <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
@@ -104,13 +117,16 @@
                             </Grid>
                         </Grid>
 
-                        <!-- Start Batch Download Button -->
-                        <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="48"
-                                Command="{Binding StartBatchDownloadCommand}" IsEnabled="{Binding !IsDownloading}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="⚡ 일괄 다운로드 시작" FontSize="16" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <Button Grid.Column="0" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="48"
+                                    Command="{Binding StartBatchDownloadCommand}" IsEnabled="{Binding !IsDownloading}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="⚡ 일괄 다운로드 시작" FontSize="16" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="1" Classes="danger" Height="48" Content="⏹ 작업 취소"
+                                    Command="{Binding CancelCommand}" IsVisible="{Binding IsDownloading}"/>
+                        </Grid>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -120,8 +136,8 @@
         <Border Grid.Row="2" Background="#27272A" CornerRadius="10" Padding="16" Margin="0,16,0,0" BorderBrush="#3F3F46" BorderThickness="1">
             <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-                    <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" Foreground="#F4F4F5" FontSize="13" FontWeight="Medium"/>
-                    <TextBlock Grid.Column="1" Text="{Binding ProgressValue, StringFormat='{}{0:0}%'}" Foreground="#FF5500" FontSize="13" FontWeight="Bold"/>
+                    <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" Foreground="#F4F4F5" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Column="1" Text="{Binding ProgressValue, StringFormat='{}{0:0}%'}" Foreground="#FF5500" FontSize="13" FontWeight="Bold" Margin="12,0,0,0"/>
                 </Grid>
                 <ProgressBar Grid.Row="1" Value="{Binding ProgressValue}" Minimum="0" Maximum="100" Height="8"
                              Background="#18181B" Foreground="#FF5500" CornerRadius="4"/>
