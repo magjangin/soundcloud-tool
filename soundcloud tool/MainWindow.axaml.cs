@@ -1,34 +1,56 @@
+using System;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using soundcloud_tool.ViewModels;
 
-namespace soundcloud_tool
+namespace soundcloud_tool;
+
+public partial class MainWindow : Window
 {
-    public partial class MainWindow : Window
+    public MainWindow()
     {
-        public MainWindow()
-        {
-            InitializeComponent();
-            DataContext = new MainWindowViewModel();
-        }
+        InitializeComponent();
+        DataContext = new MainWindowViewModel();
+    }
 
-        private async void SelectFolder_Click(object? sender, RoutedEventArgs e)
+    private async void SelectFolder_Click(object? sender, RoutedEventArgs e)
+    {
+        try
         {
-            var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel != null)
+            var topLevel = GetTopLevel(this);
+            if (topLevel is null)
             {
-                var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-                {
-                    Title = "다운로드 저장 폴더 선택",
-                    AllowMultiple = false
-                });
+                return;
+            }
 
-                if (folders.Count > 0 && DataContext is MainWindowViewModel vm)
-                {
-                    vm.SaveFolderPath = folders[0].Path.LocalPath;
-                }
+            var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "다운로드 저장 폴더 선택",
+                AllowMultiple = false
+            });
+
+            if (folders.Count > 0 && DataContext is MainWindowViewModel vm)
+            {
+                vm.SaveFolderPath = folders[0].Path.LocalPath;
             }
         }
+        catch (Exception ex)
+        {
+            if (DataContext is MainWindowViewModel vm)
+            {
+                vm.StatusMessage = $"❌ 폴더 선택 실패: {ex.Message}";
+            }
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (DataContext is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+
+        base.OnClosed(e);
     }
 }
