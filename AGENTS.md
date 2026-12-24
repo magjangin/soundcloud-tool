@@ -37,3 +37,9 @@ dotnet publish "soundcloud tool/soundcloud tool.csproj" -c Release -r win-x64 --
 | [performance-and-refactoring.md](docs/handover/performance-and-refactoring.md) | HTTP 캐싱, 병렬 다운로드, 진행률 스로틀링, Bitmap 누수·취소 리팩토링 |
 | [environment-build-and-gotchas.md](docs/handover/environment-build-and-gotchas.md) | `populateAllTracks` 주의사항, Release PDB 제외, 단일 EXE 패키징 |
 | [README.md](README.md) | 저장소 기본 안내 문서 |
+
+## 취소와 시간 초과 구분 (2026-12-24)
+
+- `HttpClient`의 응답 시간 초과도 `OperationCanceledException`(`TaskCanceledException`)으로 온다. 그대로 잡으면 사용자가 누르지도 않은 "취소"로 알리게 된다.
+- 그래서 취소는 `catch (OperationCanceledException) when (토큰.IsCancellationRequested)`로만 잡고, 나머지는 일반 `catch`에서 `ErrorText.Of(ex)`로 알린다(`Services/ErrorText.cs`).
+- 여러 곡을 받을 때 한 곡의 시간 초과가 전체를 멈추지 않는다.

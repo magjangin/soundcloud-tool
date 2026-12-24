@@ -113,7 +113,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                         SetArtworkImage(new Bitmap(ms));
                     }
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
                     throw;
                 }
@@ -127,14 +127,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ? $"💡 플레이리스트 분석 완료! ({info.TrackCount}곡) 아래 [일괄 다운로드 시작] 버튼을 누르세요."
                 : "💡 트랙 분석 완료! 아래 [일괄 다운로드 시작] 버튼을 누르세요.";
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             StatusMessage = "⏹ 분석 작업이 취소되었습니다.";
             IsInfoLoaded = false;
         }
         catch (Exception ex)
         {
-            StatusMessage = $"❌ 분석 실패: {ex.Message}";
+            StatusMessage = $"❌ 분석 실패: {ErrorText.Of(ex)}";
             IsInfoLoaded = false;
         }
         finally
@@ -172,13 +172,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 statusProgress,
                 ct);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             StatusMessage = "⏹ 다운로드가 사용자에 의해 취소되었습니다.";
         }
         catch (Exception ex)
         {
-            StatusMessage = $"❌ 일괄 다운로드 실패: {ex.Message}";
+            StatusMessage = $"❌ 일괄 다운로드 실패: {ErrorText.Of(ex)}";
         }
         finally
         {
