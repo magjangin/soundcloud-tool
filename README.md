@@ -8,7 +8,7 @@
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
 ![Avalonia UI](https://img.shields.io/badge/Avalonia%20UI-12.2.2-8B5CF6?logo=avalonia&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/Version-1.1.0-FF5500)
+![Version](https://img.shields.io/badge/Version-1.2.0-FF5500)
 
 <p>
   <strong>사운드클라우드 트랙·플레이리스트·앨범 링크 하나로 음원(MP3·M4A), 고해상도 아트워크(JPG), 메타데이터(TXT)를 일괄 저장하는 3-in-1 다운로더</strong>

@@ -294,7 +294,7 @@ public sealed class SoundCloudService
                     Interlocked.Increment(ref failed);
                     int doneOnError = Interlocked.Increment(ref completed);
                     progress.Report((double)doneOnError / total);
-                    statusProgress.Report($"[{doneOnError}/{total}] {item.Track.Title} 다운로드 실패 (건너뜀): {ex.Message}");
+                    statusProgress.Report($"[{doneOnError}/{total}] {item.Track.Title} 다운로드 실패 (건너뜀): {ErrorText.Of(ex)}");
                     return;
                 }
 

@@ -203,7 +203,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             Directory.CreateDirectory(SaveFolderPath);
-            Process.Start(new ProcessStartInfo
+            using var _ = Process.Start(new ProcessStartInfo
             {
                 FileName = SaveFolderPath,
                 UseShellExecute = true,
