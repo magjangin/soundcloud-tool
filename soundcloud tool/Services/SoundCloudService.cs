@@ -3,9 +3,11 @@ using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using SoundCloudExplode;
@@ -20,6 +22,7 @@ public sealed class SoundCloudService
 {
     private const int MaxPlaylistConcurrency = 4;
     private const int MaxCachedArtworks = 64;
+    private const int SegmentAttempts = 3;
 
     private static readonly HttpClient SharedHttpClient = CreateSharedHttpClient();
     private static readonly SearchValues<char> InvalidFileNameChars = SearchValues.Create(Path.GetInvalidFileNameChars());
@@ -331,7 +334,7 @@ public sealed class SoundCloudService
                 .ConfigureAwait(false);
 
             progress.Report(1.0);
-            statusProgress.Report("✅ 아트워크, 메타데이터, 음원(MP3) 다운로드 완료!");
+            statusProgress.Report("✅ 아트워크, 메타데이터, 음원 다운로드 완료!");
             return;
         }
 
@@ -372,13 +375,12 @@ public sealed class SoundCloudService
         CancellationToken cancellationToken)
     {
         string basePath = Path.Combine(outputFolder, safeBaseName);
-        string audioPath = $"{basePath}.mp3";
         string artworkPath = $"{basePath}_artwork.jpg";
         string infoPath = $"{basePath}_info.txt";
 
         var artworkTask = SaveArtworkAsync(track, artworkPath, cancellationToken);
         var metadataTask = SaveMetadataAsync(track, infoPath, cancellationToken);
-        var audioTask = DownloadAudioAtomicAsync(track, audioPath, progress, cancellationToken);
+        var audioTask = DownloadAudioAtomicAsync(track, basePath, progress, cancellationToken);
 
         await Task.WhenAll(artworkTask, metadataTask, audioTask).ConfigureAwait(false);
     }
@@ -441,27 +443,150 @@ public sealed class SoundCloudService
         }
     }
 
+    /// <summary>
+    /// 음원을 임시 파일에 받은 뒤 제 이름으로 옮긴다. 파일이 만들어지지 않으면 성공으로 넘기지 않고 예외를 던진다.
+    /// SoundCloud는 예전 곡 일부만 mp3 직접 주소를 주고, 나머지는 조각 스트림(HLS)만 준다. SoundCloudExplode의
+    /// DownloadAsync는 직접 주소가 없으면 예외 없이 아무것도 저장하지 않으므로 이때는 조각을 직접 이어 받는다.
+    /// </summary>
     private async Task DownloadAudioAtomicAsync(
         Track track,
-        string audioPath,
+        string basePath,
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        string tempAudioPath = $"{audioPath}.{Guid.NewGuid():N}.part";
+        string tempAudioPath = $"{basePath}.{Guid.NewGuid():N}.part";
         try
         {
+            string extension = ".mp3";
             await _soundcloud.DownloadAsync(track, tempAudioPath, progress, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
-            if (File.Exists(tempAudioPath))
+            if (!HasContent(tempAudioPath))
             {
-                File.Move(tempAudioPath, audioPath, overwrite: true);
+                extension = await DownloadHlsAsync(track, tempAudioPath, progress, cancellationToken).ConfigureAwait(false);
             }
+
+            if (!HasContent(tempAudioPath))
+            {
+                throw new IOException("음원 파일이 만들어지지 않았습니다.");
+            }
+
+            File.Move(tempAudioPath, basePath + extension, overwrite: true);
         }
         catch
         {
             TryDeleteFile(tempAudioPath);
             throw;
+        }
+    }
+
+    private static bool HasContent(string path) => new FileInfo(path) is { Exists: true, Length: > 0 };
+
+    /// <summary>조각 스트림을 받아 한 파일로 잇고, 형식에 맞는 확장자를 돌려준다.</summary>
+    private async Task<string> DownloadHlsAsync(
+        Track track,
+        string path,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
+        var candidates = RankHlsTranscodings(track.Media?.Transcodings);
+        if (candidates.Count == 0)
+        {
+            throw new InvalidOperationException("SoundCloud가 이 곡의 음원을 내려주지 않습니다(미리 듣기 전용이거나 지역·구독 제한).");
+        }
+
+        string? authorization = await GetTrackAuthorizationAsync(track.Id, cancellationToken).ConfigureAwait(false);
+        Exception? lastError = null;
+
+        foreach (var transcoding in candidates)
+        {
+            try
+            {
+                var playlistUri = await ResolveStreamAsync(transcoding.Url!, authorization, cancellationToken).ConfigureAwait(false);
+                string text = await SharedHttpClient.GetStringAsync(playlistUri, cancellationToken).ConfigureAwait(false);
+                await SaveSegmentsAsync(HlsPlaylist.Parse(text, playlistUri), path, progress, cancellationToken).ConfigureAwait(false);
+                return IsMpeg(transcoding) ? ".mp3" : ".m4a";
+            }
+            catch (Exception ex) when (ex is HttpRequestException or FormatException or JsonException or NotSupportedException)
+            {
+                // 이 음질을 받지 못하면 다음 음질로 넘어간다.
+                lastError = ex;
+            }
+        }
+
+        throw new InvalidOperationException($"음원 스트림을 받지 못했습니다: {lastError?.Message}", lastError);
+    }
+
+    /// <summary>받을 수 있는 조각 스트림을 좋은 순서로 고른다: mp3 → 표준 음질 AAC → 낮은 음질 AAC. 미리 듣기 조각은 뺀다.</summary>
+    internal static IReadOnlyList<Transcoding> RankHlsTranscodings(IEnumerable<Transcoding>? transcodings) =>
+        (transcodings ?? [])
+            .Where(t => t is { Url: not null, Snipped: false, Format.Protocol: "hls" }
+                && (IsMpeg(t) || t.Format.MimeType?.StartsWith("audio/mp4", StringComparison.OrdinalIgnoreCase) == true))
+            .OrderBy(t => IsMpeg(t) ? 0 : t.Quality == "sq" ? 1 : 2)
+            .ToList();
+
+    private static bool IsMpeg(Transcoding transcoding) =>
+        string.Equals(transcoding.Format?.MimeType, "audio/mpeg", StringComparison.OrdinalIgnoreCase);
+
+    private async Task<string?> GetTrackAuthorizationAsync(long trackId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            string json = await SharedHttpClient.GetStringAsync(
+                $"https://api-v2.soundcloud.com/tracks/{trackId}?client_id={_soundcloud.ClientId}", cancellationToken).ConfigureAwait(false);
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty("track_authorization", out var value) ? value.GetString() : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<Uri> ResolveStreamAsync(Uri transcodingUrl, string? authorization, CancellationToken cancellationToken)
+    {
+        string request = $"{transcodingUrl}{(transcodingUrl.Query.Length > 0 ? '&' : '?')}client_id={_soundcloud.ClientId}"
+            + (authorization is null ? "" : $"&track_authorization={authorization}");
+        string json = await SharedHttpClient.GetStringAsync(request, cancellationToken).ConfigureAwait(false);
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.TryGetProperty("url", out var url) && url.GetString() is { Length: > 0 } value
+            ? new Uri(value)
+            : throw new FormatException("스트림 주소가 비어 있습니다.");
+    }
+
+    private static async Task SaveSegmentsAsync(
+        HlsPlaylist playlist,
+        string path,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
+        await using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+        if (playlist.Init is not null)
+        {
+            await output.WriteAsync(await GetSegmentAsync(playlist.Init, cancellationToken).ConfigureAwait(false), cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        for (int i = 0; i < playlist.Segments.Count; i++)
+        {
+            await output.WriteAsync(await GetSegmentAsync(playlist.Segments[i], cancellationToken).ConfigureAwait(false), cancellationToken)
+                .ConfigureAwait(false);
+            progress?.Report((double)(i + 1) / playlist.Segments.Count);
+        }
+    }
+
+    private static async Task<byte[]> GetSegmentAsync(Uri uri, CancellationToken cancellationToken)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await SharedHttpClient.GetByteArrayAsync(uri, cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException) when (attempt < SegmentAttempts)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(400 * attempt), cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
