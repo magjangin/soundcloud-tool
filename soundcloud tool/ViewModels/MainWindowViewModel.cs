@@ -228,5 +228,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _operationCts?.Dispose();
         _operationCts = null;
         SetArtworkImage(null);
+        _soundcloudService.Dispose();
     }
 }

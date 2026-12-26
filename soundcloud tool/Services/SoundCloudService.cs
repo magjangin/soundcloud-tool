@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -18,7 +19,7 @@ using soundcloud_tool.Models;
 
 namespace soundcloud_tool.Services;
 
-public sealed class SoundCloudService
+public sealed class SoundCloudService : IDisposable
 {
     private const int MaxPlaylistConcurrency = 4;
     private const int MaxCachedArtworks = 64;
@@ -417,7 +418,7 @@ public sealed class SoundCloudService
         {
             long? durationMs = track.FullDuration ?? track.Duration;
             string durationText = durationMs.HasValue
-                ? TimeSpan.FromMilliseconds(durationMs.Value).ToString(@"hh\:mm\:ss")
+                ? TimeSpan.FromMilliseconds(durationMs.Value).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
                 : "-";
 
             var sb = new StringBuilder(256);
@@ -425,7 +426,7 @@ public sealed class SoundCloudService
             sb.AppendLine($"아티스트: {track.User?.Username}");
             sb.AppendLine($"장르: {track.Genre}");
             sb.AppendLine($"길이: {durationText}");
-            sb.AppendLine($"게시일: {track.CreatedAt:yyyy-MM-dd}");
+            sb.AppendLine($"게시일: {track.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
             sb.AppendLine($"URL: {track.PermalinkUrl}");
             sb.AppendLine(new string('-', 50));
             sb.AppendLine("설명:");
@@ -549,9 +550,11 @@ public sealed class SoundCloudService
             + (authorization is null ? "" : $"&track_authorization={authorization}");
         string json = await SharedHttpClient.GetStringAsync(request, cancellationToken).ConfigureAwait(false);
         using var document = JsonDocument.Parse(json);
-        return document.RootElement.TryGetProperty("url", out var url) && url.GetString() is { Length: > 0 } value
-            ? new Uri(value)
-            : throw new FormatException("스트림 주소가 비어 있습니다.");
+        return document.RootElement.TryGetProperty("url", out var url)
+            && url.GetString() is { Length: > 0 } value
+            && Uri.TryCreate(value, UriKind.Absolute, out var streamUri)
+            ? streamUri
+            : throw new FormatException("스트림 주소가 비어 있거나 올바르지 않습니다.");
     }
 
     private static async Task SaveSegmentsAsync(
@@ -649,14 +652,15 @@ public sealed class SoundCloudService
                 searchStart = absoluteIdx + 1;
             }
 
-            var trimmed = buffer.TrimEnd(". ");
+            var trimmed = buffer.TrimStart(' ').TrimEnd(". ");
             if (trimmed.IsEmpty)
             {
                 return fallback;
             }
 
             string result = new string(trimmed);
-            return ReservedWindowsNames.Contains(result) ? $"_{result}" : result;
+            string baseName = result.Split('.', 2)[0].TrimEnd(' ');
+            return ReservedWindowsNames.Contains(baseName) ? $"_{result}" : result;
         }
         finally
         {
@@ -665,6 +669,11 @@ public sealed class SoundCloudService
                 ArrayPool<char>.Shared.Return(rented);
             }
         }
+    }
+
+    public void Dispose()
+    {
+        _initLock.Dispose();
     }
 
     private sealed class ThrottledProgress(IProgress<double> inner) : IProgress<double>
