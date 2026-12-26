@@ -8,7 +8,7 @@ SoundCloud 트랙·플레이리스트·앨범 URL에서 음원(`.mp3` 또는 `.m
 
 1. **단일 공유 HTTP 클라이언트:** `SocketsHttpHandler` 기반 정적 `SharedHttpClient`를 `SoundCloudClient`에 공유해 TLS 핸드셰이크 재사용 및 소켓 고갈을 방지합니다.
 2. **원자적 음원 저장:** 다운로드는 임시 `.part` 파일에 기록한 뒤 완료 시 `File.Move(..., overwrite: true)`로 교체하며, 실패·취소 시 `.part` 파일을 즉시 삭제합니다. **파일이 만들어지지 않았으면 성공으로 표시하지 않습니다.** mp3 직접 주소가 없는 곡(대부분)은 `DownloadHlsAsync`가 조각 스트림(HLS)을 이어 받아 `.m4a`로 저장합니다.
-3. **Windows 파일명 정제:** `SanitizeFileName`은 금지 문자를 `_`로 치환하고 끝 공백·마침표를 제거하며, 예약 장치 이름(`CON`~`LPT9`)에는 선행 `_`를 붙입니다.
+3. **Windows 파일명 정제:** `SanitizeFileName`은 금지 문자를 `_`로 치환하고 끝 공백·마침표를 제거하며, 예약 장치 이름(`CON`~`LPT9`, `CONIN$`, `CONOUT$`)에는 선행 `_`를 붙입니다.
 4. **프리뷰 vs 풀 로드 구분:** `populateAllTracks: false`는 프리뷰 개수/제목 표시 전용이며, 실제 다운로드 시에는 `populateAllTracks: true`로 1회 풀 로드합니다.
 5. **캐시 및 제한 병렬화:** `ResolvedInfoCache`·`_artworkCache`(최대 64개)를 유지하고, 트랙 내부 3종 I/O는 `Task.WhenAll`, 플레이리스트는 `MaxDegreeOfParallelism = 4` 및 `_{track.Id}` 충돌 방지를 적용합니다.
 6. **UI 스레드 안전 & 누수 차단:** 서비스 `await`에는 `ConfigureAwait(false)`, 진행률은 `ThrottledProgress` 1% 스로틀 + `IProgress<string>`을 쓰며, `ArtworkImage` 교체·종료 시 이전 `Bitmap`을 `Dispose()`합니다.

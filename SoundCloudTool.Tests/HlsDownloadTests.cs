@@ -58,4 +58,18 @@ public class HlsDownloadTests
         Assert.Equal(["mp3", "aac_160k", "aac_96k"], ranked.Select(t => t.Preset));
         Assert.Empty(SoundCloudService.RankHlsTranscodings(null));
     }
+
+    [Theory]
+    [InlineData("CON", "_CON")]
+    [InlineData("con.mp3", "_con.mp3")]
+    [InlineData("CONIN$", "_CONIN$")]
+    [InlineData("conout$.txt", "_conout$.txt")]
+    [InlineData("LPT9 . ", "_LPT9")]
+    [InlineData("  track.name..  ", "track.name")]
+    [InlineData("a/b\\c:d*e?f\"g<h>i|j", "a_b_c_d_e_f_g_h_i_j")]
+    [InlineData(" . . ", "untitled")]
+    public void SanitizeFileName_HandlesReservedNamesAndInvalidChars(string input, string expected)
+    {
+        Assert.Equal(expected, SoundCloudService.SanitizeFileName(input));
+    }
 }

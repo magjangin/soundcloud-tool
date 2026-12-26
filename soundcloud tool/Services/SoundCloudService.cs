@@ -29,7 +29,7 @@ public sealed class SoundCloudService : IDisposable
     private static readonly SearchValues<char> InvalidFileNameChars = SearchValues.Create(Path.GetInvalidFileNameChars());
     private static readonly HashSet<string> ReservedWindowsNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL",
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
     };
@@ -40,6 +40,7 @@ public sealed class SoundCloudService : IDisposable
     private readonly ConcurrentDictionary<string, byte[]> _artworkCache = new(StringComparer.OrdinalIgnoreCase);
 
     private volatile bool _isInitialized;
+    private volatile bool _disposed;
     private ResolvedInfoCache? _resolvedCache;
 
     private sealed record ResolvedInfoCache(
@@ -71,6 +72,7 @@ public sealed class SoundCloudService : IDisposable
             return;
         }
 
+        ObjectDisposedException.ThrowIf(_disposed, this);
         await _initLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -82,7 +84,16 @@ public sealed class SoundCloudService : IDisposable
         }
         finally
         {
-            _initLock.Release();
+            if (!_disposed)
+            {
+                try
+                {
+                    _initLock.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
         }
     }
 
@@ -536,7 +547,10 @@ public sealed class SoundCloudService : IDisposable
             string json = await SharedHttpClient.GetStringAsync(
                 $"https://api-v2.soundcloud.com/tracks/{trackId}?client_id={_soundcloud.ClientId}", cancellationToken).ConfigureAwait(false);
             using var document = JsonDocument.Parse(json);
-            return document.RootElement.TryGetProperty("track_authorization", out var value) ? value.GetString() : null;
+            return document.RootElement.TryGetProperty("track_authorization", out var value)
+                && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
@@ -551,6 +565,7 @@ public sealed class SoundCloudService : IDisposable
         string json = await SharedHttpClient.GetStringAsync(request, cancellationToken).ConfigureAwait(false);
         using var document = JsonDocument.Parse(json);
         return document.RootElement.TryGetProperty("url", out var url)
+            && url.ValueKind == JsonValueKind.String
             && url.GetString() is { Length: > 0 } value
             && Uri.TryCreate(value, UriKind.Absolute, out var streamUri)
             ? streamUri
@@ -673,6 +688,12 @@ public sealed class SoundCloudService : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _initLock.Dispose();
     }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace soundcloud_tool.Models;
 
@@ -14,6 +15,8 @@ public sealed class TrackInfoModel
     public int TrackCount { get; set; }
 
     public string DurationFormatted => Duration is { } d
-        ? (d.TotalHours >= 1 ? d.ToString(@"hh\:mm\:ss") : d.ToString(@"mm\:ss"))
+        ? (d.TotalHours >= 1
+            ? d.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
+            : d.ToString(@"mm\:ss", CultureInfo.InvariantCulture))
         : "--:--";
 }

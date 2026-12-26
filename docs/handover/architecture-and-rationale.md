@@ -20,7 +20,7 @@
 3. **원자적 음원 저장 (`.part` 임시 파일 → `File.Move`)**:
    - 다운로드 도중 네트워크 오류나 사용자 취소가 발생하더라도 깨진 음원 파일이 대상 경로에 남지 않도록 임시 `.part` 파일에 기록한 뒤 완료 시 `File.Move(..., overwrite: true)`로 교체하고, 실패·취소 시 `.part` 파일을 즉시 삭제합니다.
 4. **Windows 파일시스템 안전성 (`SanitizeFileName`)**:
-   - `SearchValues<char>` + `stackalloc`/`ArrayPool<char>` 기반으로 금지 문자를 `_`로 치환하고, 끝 공백·마침표를 제거하며, Windows 예약 장치 이름(`CON`, `PRN`, `AUX`, `NUL`, `COM1`~`COM9`, `LPT1`~`LPT9`)에는 선행 `_`를 붙여 파일 생성 예외를 차단합니다.
+   - `SearchValues<char>` + `stackalloc`/`ArrayPool<char>` 기반으로 금지 문자를 `_`로 치환하고, 끝 공백·마침표를 제거하며, Windows 예약 장치 이름(`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM1`~`COM9`, `LPT1`~`LPT9`)에는 선행 `_`를 붙여 파일 생성 예외를 차단합니다.
 
 ---
 

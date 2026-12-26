@@ -71,6 +71,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void SetArtworkImage(Bitmap? newBitmap)
     {
+        if (_disposed && newBitmap is not null)
+        {
+            newBitmap.Dispose();
+            return;
+        }
+
         var previous = ArtworkImage;
         ArtworkImage = newBitmap;
         if (!ReferenceEquals(previous, newBitmap))
@@ -82,9 +88,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task FetchInfoAsync()
     {
-        if (IsDownloading || string.IsNullOrWhiteSpace(TrackUrl))
+        if (_disposed || IsDownloading || string.IsNullOrWhiteSpace(TrackUrl))
         {
-            if (string.IsNullOrWhiteSpace(TrackUrl))
+            if (!_disposed && string.IsNullOrWhiteSpace(TrackUrl))
             {
                 StatusMessage = "⚠️ 사운드클라우드 URL을 입력해 주세요.";
             }
@@ -100,6 +106,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SetArtworkImage(null);
 
             var info = await _soundcloudService.GetInfoAsync(TrackUrl.Trim(), ct);
+            if (_disposed)
+            {
+                return;
+            }
+
             TrackInfo = info;
 
             if (!string.IsNullOrEmpty(info.ArtworkUrl))
@@ -107,6 +118,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 try
                 {
                     var bytes = await _soundcloudService.GetArtworkBytesAsync(info.ArtworkUrl, ct);
+                    if (_disposed || ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
                     if (bytes is { Length: > 0 })
                     {
                         using var ms = new MemoryStream(bytes, writable: false);
@@ -122,6 +138,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 }
             }
 
+            if (_disposed)
+            {
+                return;
+            }
+
             IsInfoLoaded = true;
             StatusMessage = info.IsPlaylist
                 ? $"💡 플레이리스트 분석 완료! ({info.TrackCount}곡) 아래 [일괄 다운로드 시작] 버튼을 누르세요."
@@ -129,27 +150,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            StatusMessage = "⏹ 분석 작업이 취소되었습니다.";
-            IsInfoLoaded = false;
+            if (!_disposed)
+            {
+                StatusMessage = "⏹ 분석 작업이 취소되었습니다.";
+                IsInfoLoaded = false;
+            }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"❌ 분석 실패: {ErrorText.Of(ex)}";
-            IsInfoLoaded = false;
+            if (!_disposed)
+            {
+                StatusMessage = $"❌ 분석 실패: {ErrorText.Of(ex)}";
+                IsInfoLoaded = false;
+            }
         }
         finally
         {
-            IsDownloading = false;
-            EndOperation();
+            if (!_disposed)
+            {
+                IsDownloading = false;
+                EndOperation();
+            }
         }
     }
 
     [RelayCommand]
     private async Task StartBatchDownloadAsync()
     {
-        if (IsDownloading || string.IsNullOrWhiteSpace(TrackUrl))
+        if (_disposed || IsDownloading || string.IsNullOrWhiteSpace(TrackUrl))
         {
-            if (string.IsNullOrWhiteSpace(TrackUrl))
+            if (!_disposed && string.IsNullOrWhiteSpace(TrackUrl))
             {
                 StatusMessage = "⚠️ 사운드클라우드 URL을 입력해 주세요.";
             }
@@ -162,8 +192,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsDownloading = true;
             ProgressValue = 0;
 
-            var progress = new Progress<double>(p => ProgressValue = p * 100.0);
-            var statusProgress = new Progress<string>(msg => StatusMessage = msg);
+            var progress = new Progress<double>(p =>
+            {
+                if (!_disposed)
+                {
+                    ProgressValue = p * 100.0;
+                }
+            });
+            var statusProgress = new Progress<string>(msg =>
+            {
+                if (!_disposed)
+                {
+                    StatusMessage = msg;
+                }
+            });
 
             await _soundcloudService.BatchDownloadAsync(
                 TrackUrl.Trim(),
@@ -174,23 +216,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            StatusMessage = "⏹ 다운로드가 사용자에 의해 취소되었습니다.";
+            if (!_disposed)
+            {
+                StatusMessage = "⏹ 다운로드가 사용자에 의해 취소되었습니다.";
+            }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"❌ 일괄 다운로드 실패: {ErrorText.Of(ex)}";
+            if (!_disposed)
+            {
+                StatusMessage = $"❌ 일괄 다운로드 실패: {ErrorText.Of(ex)}";
+            }
         }
         finally
         {
-            IsDownloading = false;
-            EndOperation();
+            if (!_disposed)
+            {
+                IsDownloading = false;
+                EndOperation();
+            }
         }
     }
 
     [RelayCommand]
     private void Cancel()
     {
-        if (_operationCts is { IsCancellationRequested: false } cts)
+        if (!_disposed && _operationCts is { IsCancellationRequested: false } cts)
         {
             StatusMessage = "⏹ 작업을 취소하는 중...";
             cts.Cancel();

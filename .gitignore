@@ -27,6 +27,14 @@ TestResults/
 *.coverage
 *.coveragexml
 
+## Secrets / Local config
+.env
+.env.*
+*.pfx
+*.p12
+*.key
+*.pem
+
 ## OS generated files
 Thumbs.db
 ehthumbs.db

@@ -8,6 +8,8 @@ namespace soundcloud_tool;
 
 public partial class MainWindow : Window
 {
+    private bool _isClosed;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -30,6 +32,11 @@ public partial class MainWindow : Window
                 AllowMultiple = false
             });
 
+            if (_isClosed)
+            {
+                return;
+            }
+
             if (folders.Count > 0 && DataContext is MainWindowViewModel vm)
             {
                 var folder = folders[0];
@@ -46,7 +53,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (DataContext is MainWindowViewModel vm)
+            if (!_isClosed && DataContext is MainWindowViewModel vm)
             {
                 vm.StatusMessage = $"❌ 폴더 선택 실패: {ex.Message}";
             }
@@ -55,6 +62,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _isClosed = true;
         if (DataContext is IDisposable disposable)
         {
             disposable.Dispose();
