@@ -701,6 +701,7 @@ public sealed class SoundCloudService : IDisposable
     {
         private readonly Lock _gate = new();
         private double _lastReported = -1.0;
+        private long _lastReportedTicks;
 
         public void Report(double value)
         {
@@ -710,14 +711,17 @@ public sealed class SoundCloudService : IDisposable
             }
 
             double clamped = Math.Clamp(value, 0.0, 1.0);
+            long now = Environment.TickCount64;
             lock (_gate)
             {
-                if (clamped < 1.0 && _lastReported >= 0.0 && clamped - _lastReported < 0.01)
+                if (clamped is > 0.0 and < 1.0 && _lastReported >= 0.0 &&
+                    (clamped - _lastReported < 0.01 || now - _lastReportedTicks < 50))
                 {
                     return;
                 }
 
                 _lastReported = clamped;
+                _lastReportedTicks = now;
             }
 
             inner.Report(clamped);

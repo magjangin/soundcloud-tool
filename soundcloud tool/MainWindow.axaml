@@ -68,7 +68,8 @@
                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <TextBox Grid.Column="0" Text="{Binding TrackUrl}" PlaceholderText="https://soundcloud.com/artist/track-name"
                                      Height="42" VerticalContentAlignment="Center" Background="#18181B" Foreground="White"
-                                     BorderBrush="#52525B" CornerRadius="6" FontSize="14">
+                                     BorderBrush="#52525B" CornerRadius="6" FontSize="14"
+                                     IsEnabled="{Binding !IsDownloading}">
                                 <TextBox.KeyBindings>
                                     <KeyBinding Gesture="Enter" Command="{Binding FetchInfoCommand}" />
                                 </TextBox.KeyBindings>

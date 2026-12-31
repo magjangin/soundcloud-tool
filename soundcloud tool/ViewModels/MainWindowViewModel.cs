@@ -94,6 +94,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    partial void OnTrackUrlChanged(string value)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        IsInfoLoaded = false;
+        TrackInfo = null;
+        SetArtworkImage(null);
+    }
+
     private void SetArtworkImage(Bitmap? newBitmap)
     {
         if (_disposed && newBitmap is not null)
@@ -151,8 +163,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
                     if (bytes is { Length: > 0 })
                     {
-                        using var ms = new MemoryStream(bytes, writable: false);
-                        SetArtworkImage(new Bitmap(ms));
+                        var bmp = await Task.Run(() =>
+                        {
+                            using var ms = new MemoryStream(bytes, writable: false);
+                            return new Bitmap(ms);
+                        }, ct);
+                        if (_disposed || ct.IsCancellationRequested)
+                        {
+                            bmp.Dispose();
+                            return;
+                        }
+                        SetArtworkImage(bmp);
                     }
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
