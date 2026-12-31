@@ -43,3 +43,7 @@ dotnet publish "soundcloud tool/soundcloud tool.csproj" -c Release -r win-x64 --
 - `HttpClient`의 응답 시간 초과도 `OperationCanceledException`(`TaskCanceledException`)으로 온다. 그대로 잡으면 사용자가 누르지도 않은 "취소"로 알리게 된다.
 - 그래서 취소는 `catch (OperationCanceledException) when (토큰.IsCancellationRequested)`로만 잡고, 나머지는 일반 `catch`에서 `ErrorText.Of(ex)`로 알린다(`Services/ErrorText.cs`).
 - 여러 곡을 받을 때 한 곡의 시간 초과가 전체를 멈추지 않는다.
+
+## UI/수명주기 보강 (2026-12-31)
+
+- `MainWindowViewModel`: `_disposed`를 `volatile`로 선언하고 `BeginOperation`/`EndOperation`/`Cancel`/`Dispose`에서 `Interlocked`·`SafeCancel`을 사용해 취소/해제 경합(`ObjectDisposedException`)을 차단.

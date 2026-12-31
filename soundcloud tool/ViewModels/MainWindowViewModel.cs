@@ -15,7 +15,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private readonly SoundCloudService _soundcloudService = new();
     private CancellationTokenSource? _operationCts;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     [ObservableProperty]
     private string _trackUrl = string.Empty;
@@ -55,18 +55,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    private CancellationToken BeginOperation()
+    private CancellationTokenSource BeginOperation()
     {
-        _operationCts?.Cancel();
-        _operationCts?.Dispose();
-        _operationCts = new CancellationTokenSource();
-        return _operationCts.Token;
+        var previous = Interlocked.Exchange(ref _operationCts, null);
+        SafeCancel(previous);
+
+        var next = new CancellationTokenSource();
+        Volatile.Write(ref _operationCts, next);
+        if (_disposed)
+        {
+            SafeCancel(Interlocked.Exchange(ref _operationCts, null));
+        }
+
+        return next;
     }
 
-    private void EndOperation()
+    private void EndOperation(CancellationTokenSource cts)
     {
-        _operationCts?.Dispose();
-        _operationCts = null;
+        Interlocked.CompareExchange(ref _operationCts, null, cts);
+    }
+
+    private static void SafeCancel(CancellationTokenSource? cts)
+    {
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                cts.Cancel();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     private void SetArtworkImage(Bitmap? newBitmap)
@@ -97,7 +122,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var ct = BeginOperation();
+        using var cts = BeginOperation();
+        var ct = cts.Token;
         try
         {
             IsDownloading = true;
@@ -166,10 +192,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            EndOperation(cts);
             if (!_disposed)
             {
                 IsDownloading = false;
-                EndOperation();
             }
         }
     }
@@ -186,7 +212,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var ct = BeginOperation();
+        using var cts = BeginOperation();
+        var ct = cts.Token;
         try
         {
             IsDownloading = true;
@@ -230,10 +257,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            EndOperation(cts);
             if (!_disposed)
             {
                 IsDownloading = false;
-                EndOperation();
             }
         }
     }
@@ -241,10 +268,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Cancel()
     {
-        if (!_disposed && _operationCts is { IsCancellationRequested: false } cts)
+        var cts = Volatile.Read(ref _operationCts);
+        if (!_disposed && cts is { IsCancellationRequested: false })
         {
             StatusMessage = "⏹ 작업을 취소하는 중...";
-            cts.Cancel();
+            SafeCancel(cts);
         }
     }
 
@@ -275,9 +303,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
-        _operationCts?.Cancel();
-        _operationCts?.Dispose();
-        _operationCts = null;
+        var cts = Interlocked.Exchange(ref _operationCts, null);
+        SafeCancel(cts);
         SetArtworkImage(null);
         _soundcloudService.Dispose();
     }
